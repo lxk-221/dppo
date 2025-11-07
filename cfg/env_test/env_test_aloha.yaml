@@ -1,0 +1,46 @@
+defaults:
+  - _self_
+hydra:
+  run:
+    dir: ${logdir}
+logdir: ${oc.env:DPPO_LOG_DIR}/env_test/${env.name}/${now:%Y-%m-%d}_${now:%H-%M-%S}_${seed}
+
+seed: 42
+device: cuda:0
+# 供 make_async 使用的最小环境配置
+env:
+  n_envs: 1
+  name: aloha
+  env_type: aloha
+  max_episode_steps: 300
+  # 可选包装器
+  wrappers: null
+  # 可视化
+  use_image_obs: False
+  render: True
+  save_video: False
+  specific:
+    headless: False
+    automate_asset_id: "00186"
+    randomness: 0.01
+    normalization_path: ${oc.env:DPPO_DATA_DIR}/aloha-00186/normalization.pth
+    obs_steps: ${cond_steps}
+    act_steps: ${act_steps}
+    sparse_reward: True
+
+# 观测/动作维度（动作维度只用于占位，最终由环境决定）
+obs_dim: null
+action_dim: 16
+
+# 时间步相关
+cond_steps: 2
+act_steps: 8
+
+# shape_meta（用于 EasySim 点云/触觉通道初始化）
+shape_meta:
+  obs:
+    point_cloud:
+      shape: [3, 512]
+    tactile_points:
+      shape: [4, 1536]
+

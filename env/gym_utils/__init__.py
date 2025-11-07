@@ -70,7 +70,7 @@ def make_async(
           dtype=float32)
     """
 
-    if env_type in ("srl_rummy", "aloha"):
+    if env_type in ("srl_rummy", "aloha", "h1_2_rh56dftp"):
         import easysim_envs
         from omegaconf import OmegaConf
         from env.gym_utils.wrapper.easysim_envs_task import EasySimEnvsTaskMultiStepWrapper

@@ -64,18 +64,19 @@ def main(cfg: OmegaConf):
         gdown.download(url=download_url, output=download_target, fuzzy=True)
 
     # For for-tuning: download checkpoint if needed
-    if "base_policy_path" in cfg and not os.path.exists(cfg.base_policy_path):
-        download_url = get_checkpoint_download_url(cfg)
-        if download_url is None:
-            raise ValueError(
-                f"Unknown checkpoint path. Did you specify the correct path to the policy you trained?"
-            )
-        download_target = cfg.base_policy_path
-        dir_name = os.path.dirname(download_target)
-        if not os.path.exists(dir_name):
-            os.makedirs(dir_name)
-        log.info(f"Downloading checkpoint from {download_url} to {download_target}")
-        gdown.download(url=download_url, output=download_target, fuzzy=True)
+    if "base_policy_path" in cfg and cfg.base_policy_path is not None:
+        if not os.path.exists(cfg.base_policy_path):
+            download_url = get_checkpoint_download_url(cfg)
+            if download_url is None:
+                raise ValueError(
+                    f"Unknown checkpoint path. Did you specify the correct path to the policy you trained?"
+                )
+            download_target = cfg.base_policy_path
+            dir_name = os.path.dirname(download_target)
+            if not os.path.exists(dir_name):
+                os.makedirs(dir_name)
+            log.info(f"Downloading checkpoint from {download_url} to {download_target}")
+            gdown.download(url=download_url, output=download_target, fuzzy=True)
 
     # Deal with isaacgym needs to be imported before torch
     if "env" in cfg and "env_type" in cfg.env and cfg.env.env_type == "furniture":

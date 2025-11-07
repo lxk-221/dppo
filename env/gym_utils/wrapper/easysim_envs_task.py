@@ -6,6 +6,7 @@ Environment wrapper for EasySim-Envs Task environments.
 import gym
 import numpy as np
 import torch
+import os
 from collections import deque
 
 from easysim_envs.tasks.task import Task
@@ -60,13 +61,20 @@ class EasySimEnvsTaskMultiStepWrapper(gym.Wrapper):
         self.n_action_steps = n_action_steps
         self.shape_meta = shape_meta
 
-        # set up normalization
-        self.normalize = normalization_path is not None
+        # set up normalization (optional)
+        self.normalize = normalization_path is not None and isinstance(normalization_path, str) and os.path.exists(normalization_path)
         self.normalizer = LinearNormalizer()
-        self.normalizer.load_state_dict(
-            torch.load(normalization_path, map_location=self.device, weights_only=True)
-        )
-        log.info(f"Loaded normalization from {normalization_path}")
+        if self.normalize:
+            try:
+                self.normalizer.load_state_dict(
+                    torch.load(normalization_path, map_location=self.device, weights_only=True)
+                )
+                log.info(f"Loaded normalization from {normalization_path}")
+            except Exception as e:
+                log.warning(f"Failed to load normalization from {normalization_path}: {e}. Disabling normalization.")
+                self.normalize = False
+        else:
+            log.info("Normalization disabled (no valid normalization_path provided)")
 
         self.env_steps = torch.zeros(self.env.cfg.SIM.NUM_ENVS, dtype=torch.int, device=self.device)
 
@@ -96,8 +104,13 @@ class EasySimEnvsTaskMultiStepWrapper(gym.Wrapper):
 
         action = action.clamp(min=-1.0, max=+1.0)
 
-        # Denormalize the action
-        action = self.normalizer(action, "actions", forward=False)
+        # Denormalize the action (if normalization enabled)
+        if self.normalize:
+            try:
+                action = self.normalizer(action, "actions", forward=False)
+            except Exception as e:
+                log.warning(f"Normalization failed: {e}. Using raw action.")
+                self.normalize = False
 
         # Step the environment n_action_steps times
         obs, sparse_reward, info = self._inner_step(action)
@@ -132,36 +145,60 @@ class EasySimEnvsTaskMultiStepWrapper(gym.Wrapper):
         nobs = {}
 
         if "state" in self.shape_meta.obs:
-            state = obs["state"]
-            if (
-                len(self.normalizer.stats.states.max) == 0
-                and len(self.normalizer.stats.states.min) == 0
-            ):
-                if not hasattr(self, "state_history"):
-                    self.state_history = []
-                self.state_history.append(state)
-            elif (
-                len(self.normalizer.stats.states.max) == self.shape_meta.obs.state.shape[0]
-                and len(self.normalizer.stats.states.max) == self.shape_meta.obs.state.shape[0]
-            ):
-                state = self.normalizer(state, "states", forward=True)
-                state = torch.clamp(state, -1.0, +1.0)
-            nobs["state"] = state.cpu().numpy()
+            if "state" in obs:
+                state = obs["state"]
+                if self.normalize:
+                    try:
+                        if (
+                            len(self.normalizer.stats.states.max) == 0
+                            and len(self.normalizer.stats.states.min) == 0
+                        ):
+                            if not hasattr(self, "state_history"):
+                                self.state_history = []
+                            self.state_history.append(state)
+                        elif (
+                            len(self.normalizer.stats.states.max) == self.shape_meta.obs.state.shape[0]
+                            and len(self.normalizer.stats.states.max) == self.shape_meta.obs.state.shape[0]
+                        ):
+                            state = self.normalizer(state, "states", forward=True)
+                            state = torch.clamp(state, -1.0, +1.0)
+                    except Exception:
+                        pass  # Use raw state if normalization fails
+                nobs["state"] = state.cpu().numpy()
+            else:
+                #print("state in shape_meta but not in obs,  please check the _get_observation() function in the task")
+                pass
 
         if "joint_state" in self.shape_meta.obs:
-            joint_state = obs["joint_state"]
-            joint_state = self.normalizer(joint_state, "joint_states", forward=True)
-            joint_state = torch.clamp(joint_state, -1.0, +1.0)
-            nobs["joint_state"] = joint_state.cpu().numpy()
+            if "joint_state" in obs:
+                joint_state = obs["joint_state"]
+                if self.normalize:
+                    try:
+                        joint_state = self.normalizer(joint_state, "joint_states", forward=True)
+                        joint_state = torch.clamp(joint_state, -1.0, +1.0)
+                    except Exception:
+                        pass  # Use raw joint_state if normalization fails
+                nobs["joint_state"] = joint_state.cpu().numpy()
+            else:
+                #print("joint_state in shape_meta but not in obs,  please check the _get_observation() function in the task")
+                pass
 
         if "point_cloud" in self.shape_meta.obs:
-            point_cloud = obs["point_cloud"]
-            point_cloud = point_cloud.transpose(2, 3)
-            nobs["point_cloud"] = point_cloud.cpu().numpy()
+            if "point_cloud" in obs:
+                point_cloud = obs["point_cloud"]
+                point_cloud = point_cloud.transpose(2, 3)
+                nobs["point_cloud"] = point_cloud.cpu().numpy()
+            else:
+                #print("point_cloud in shape_meta but not in obs,  please check the _get_observation() function in the task")
+                pass
 
         if "tactile_points" in self.shape_meta.obs:
-            tactile_points = obs["tactile_points"]
-            tactile_points = tactile_points.transpose(2, 3)
-            nobs["tactile_points"] = tactile_points.cpu().numpy()
+            if "tactile_points" in obs:
+                tactile_points = obs["tactile_points"]
+                tactile_points = tactile_points.transpose(2, 3)
+                nobs["tactile_points"] = tactile_points.cpu().numpy()
+            else:
+                #print("tactile_points in shape_meta but not in obs,  please check the _get_observation() function in the task")
+                pass
 
         return nobs
